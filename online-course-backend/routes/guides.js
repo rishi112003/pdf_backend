@@ -1,87 +1,92 @@
 const express = require("express");
-const router = express.Router();
 const Guide = require("../models/Guide");
-const auth = require("../middleware/auth");
-const upload = require("../middleware/upload");
+const router = express.Router();
 
-
-// ======================
-// 1) Upload Guide PDF
-// ======================
-router.post("/upload", upload.single("pdf"), async (req, res) => {
-    try {
-        if (!req.file) return res.status(400).json({ error: "No file uploaded" });
-
-        const { title, subject, price, chapters, tags } = req.body;
-
-        const guide = await Guide.create({
-            title,
-            subject,
-            price,
-            chapters,
-            tags: JSON.parse(tags),
-            pdfUrl: `/uploads/${req.file.filename}`
-        });
-
-        res.json({ message: "Guide uploaded", guide });
-    } catch (err) {
-        res.status(500).json({ error: err.message });
-    }
+/* 
+=================================
+   CREATE A NEW GUIDE (POST)
+=================================
+*/
+router.post("/", async (req, res) => {
+  try {
+    const guide = new Guide(req.body);
+    await guide.save();
+    res.status(201).json({ message: "Guide created successfully", guide });
+  } catch (error) {
+    console.error("Guide creation error:", error);
+    res.status(500).json({ error: "Failed to create guide" });
+  }
 });
 
-
-// ======================
-// 2) Get All Guides (Browse page)
-// ======================
+/* 
+=================================
+      GET ALL GUIDES (GET)
+=================================
+*/
 router.get("/", async (req, res) => {
-    const guides = await Guide.find().select("-pdfUrl -purchasedBy");
+  try {
+    const guides = await Guide.find();
     res.json(guides);
+  } catch (error) {
+    console.error("Get guides error:", error);
+    res.status(500).json({ error: "Failed to fetch guides" });
+  }
 });
 
+/* 
+=================================
+     GET SINGLE GUIDE (GET)
+=================================
+*/
+router.get("/:id", async (req, res) => {
+  try {
+    const guide = await Guide.findById(req.params.id);
 
-// ======================
-// 3) Purchase Guide (Add user to purchased list)
-// ======================
-router.post("/purchase/:id", auth, async (req, res) => {
-    try {
-        const guide = await Guide.findById(req.params.id);
+    if (!guide) return res.status(404).json({ error: "Guide not found" });
 
-        if (!guide) return res.status(404).json({ error: "Guide not found" });
-
-        if (guide.purchasedBy.includes(req.user.id)) {
-            return res.json({ message: "Already purchased" });
-        }
-
-        guide.purchasedBy.push(req.user.id);
-        await guide.save();
-
-        res.json({ message: "Guide purchased successfully" });
-    } catch (err) {
-        res.status(500).json({ error: err.message });
-    }
+    res.json(guide);
+  } catch (error) {
+    console.error("Guide get error:", error);
+    res.status(500).json({ error: "Failed to fetch guide" });
+  }
 });
 
+/* 
+=================================
+       UPDATE GUIDE (PUT)
+=================================
+*/
+router.put("/:id", async (req, res) => {
+  try {
+    const guide = await Guide.findByIdAndUpdate(req.params.id, req.body, {
+      new: true,
+    });
 
-// ======================
-// 4) View Guide (NO DOWNLOAD)
-// ======================
-router.get("/view/:id", auth, async (req, res) => {
-    try {
-        const guide = await Guide.findById(req.params.id);
+    if (!guide) return res.status(404).json({ error: "Guide not found" });
 
-        if (!guide) return res.status(404).json({ error: "Guide not found" });
-
-        const isPurchased = guide.purchasedBy.includes(req.user.id);
-
-        if (!isPurchased) {
-            return res.status(403).json({ message: "You must purchase to view this guide" });
-        }
-
-        res.sendFile(guide.pdfUrl, { root: "." });
-    } catch (err) {
-        res.status(500).json({ error: err.message });
-    }
+    res.json({ message: "Guide updated successfully", guide });
+  } catch (error) {
+    console.error("Guide update error:", error);
+    res.status(500).json({ error: "Failed to update guide" });
+  }
 });
 
+/* 
+=================================
+       DELETE GUIDE (DELETE)
+=================================
+*/
+router.delete("/:id", async (req, res) => {
+  try {
+    const guide = await Guide.findByIdAndDelete(req.params.id);
+
+    if (!guide) return res.status(404).json({ error: "Guide not found" });
+
+    res.json({ message: "Guide deleted successfully" });
+  } catch (error) {
+    console.error("Guide delete error:", error);
+    res.status(500).json({ error: "Failed to delete guide" });
+  }
+});
 
 module.exports = router;
